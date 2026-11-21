@@ -1,0 +1,20 @@
+# Local config & working data
+config.yaml
+work/
+sources/
+characters/
+exports/
+
+# Audio & temp files
+*.wav
+*.m4a
+*.flac
+*.mp3
+*.log
+*.tmp
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store

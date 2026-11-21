@@ -1,0 +1,25 @@
+# Copy to config.yaml and adjust paths/model as needed.
+
+paths:
+  sources_dir: ./sources
+  characters_dir: ./characters
+  work_dir: ./work
+  exports_dir: ./exports
+
+prepare:
+  batch_size: 12            # Max target clips per concatenated audio batch
+  max_batch_seconds: 150.0  # Max total speech duration per batch (seconds)
+  silence_gap_seconds: 0.8  # Silence inserted between clips in concatenated audio
+  sample_rate: 48000
+  trim_silence: false       # Set true if source audio still has long leading/trailing silence
+
+agent:
+  cli: agy
+  model: ""                 # e.g. hydrogen model ID from `agy models` (empty = agy default)
+  effort: medium            # low | medium | high | xhigh | max
+  mode: auto                # agy execution mode
+  timeout_seconds: 600      # Per-story agent timeout (0 = no timeout)
+
+dashboard:
+  host: 0.0.0.0
+  port: 8766
