@@ -1,7 +1,9 @@
 # Local config & working data
 config.yaml
 work/
+work_*/
 sources/
+sources_*/
 characters/
 exports/
 

@@ -195,6 +195,22 @@ function renderItems() {
     const hBadge = h.status === "approved" ? "ok" : (h.status === "rejected" ? "err" : "warn");
     const p2Badge = p2.status === "revised" ? "rev" : (p2.status === "needs_human" ? "warn" : (p2.status === "rejected" ? "err" : "ok"));
     const audioUrl = `/audio/${encodeURIComponent(currentStoryId)}/${encodeURIComponent(it.audio_path)}`;
+    const hasAsr = Boolean(p1.transcript || it.whisper_text || p2.text);
+    const asrBlock = hasAsr ? `
+      <div class="pass-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:8px;">
+        <div class="pass-box">
+          <h4><span>Pass 1 原文听写</span></h4>
+          <div class="cap-ja">${esc(p1.transcript || "(none)")}</div>
+        </div>
+        <div class="pass-box">
+          <h4><span>Whisper large-v3</span></h4>
+          <div class="cap-ja" style="color:var(--muted)">${esc(it.whisper_text || "(none)")}</div>
+        </div>
+        <div class="pass-box">
+          <h4><span>Pass 2 定稿原文</span><span class="badge ${p2.text_source === "merged" ? "rev" : "ok"}">${esc(p2.text_source || "-")}</span></h4>
+          <div class="cap-ja">${esc(p2.text || it.text || "")}</div>
+        </div>
+      </div>` : "";
 
     html += `
     <div class="card ${idx === selectedIdx ? "selected" : ""}" data-id="${esc(it.id)}" data-idx="${idx}" onclick="selectedIdx=${idx};highlightSelected()">
@@ -208,6 +224,7 @@ function renderItems() {
       </div>
       <div class="line-text">${esc(it.text)}</div>
       <audio controls preload="none" src="${audioUrl}" id="audio-${esc(it.id)}"></audio>
+      ${asrBlock}
       <div class="pass-grid">
         <div class="pass-box">
           <h4><span>Pass 1 (Annotator)</span><span>conf: ${esc(p1.confidence || "-")} ${(p1.flags && p1.flags.length) ? "| " + esc(p1.flags.join(",")) : ""}</span></h4>

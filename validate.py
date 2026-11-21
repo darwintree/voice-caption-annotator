@@ -35,6 +35,7 @@ VOICE_TRAIT_HINTS = (
 
 VALID_CONFIDENCE = {"high", "medium", "low"}
 VALID_PASS2_STATUS = {"approved", "revised", "needs_human", "rejected"}
+VALID_TEXT_SOURCE = {"consensus", "pass1", "whisper", "merged"}
 VALID_HUMAN_STATUS = {"pending", "approved", "rejected"}
 
 
@@ -56,7 +57,7 @@ def check_caption_text(caption: str, prefix: str, errors: list[str], warnings: l
             warnings.append(f"{prefix}: possible inherent voice-trait phrase {hint!r} in {c!r}")
 
 
-def validate_file(path: Path, stage: str) -> tuple[list[str], list[str]]:
+def validate_file(path: Path, stage: str, asr_mode: bool | None = None) -> tuple[list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
 
@@ -79,6 +80,9 @@ def validate_file(path: Path, stage: str) -> tuple[list[str], list[str]]:
     if not isinstance(items, list) or len(items) == 0:
         errors.append("items must be a non-empty list")
         return errors, warnings
+
+    if asr_mode is None:
+        asr_mode = bool((data.get("meta") or {}).get("asr_mode"))
 
     if stage == "pass1" and data.get("stage") not in {"pass1_done", "reviewed", "human_done"}:
         errors.append(f"Expected top-level stage 'pass1_done' (or later), got {data.get('stage')!r}")
@@ -120,6 +124,10 @@ def validate_file(path: Path, stage: str) -> tuple[list[str], list[str]]:
                     errors.append(f"{prefix}.pass1: invalid confidence {p1.get('confidence')!r}")
                 if not isinstance(p1.get("flags"), list):
                     errors.append(f"{prefix}.pass1: flags must be a list")
+                if asr_mode:
+                    tr = p1.get("transcript")
+                    if not isinstance(tr, str) or not tr.strip():
+                        errors.append(f"{prefix}.pass1: missing non-empty transcript in asr_mode")
 
         if stage == "pass2":
             p2 = item.get("pass2")
@@ -139,6 +147,18 @@ def validate_file(path: Path, stage: str) -> tuple[list[str], list[str]]:
                         errors.append(f"{prefix}.pass2: revised item must provide non-empty caption_zh")
                 elif p2.get("caption") is not None:
                     check_caption_text(p2.get("caption"), f"{prefix}.pass2", errors, warnings)
+                if asr_mode and st != "rejected":
+                    p2_txt = p2.get("text")
+                    top_txt = item.get("text")
+                    if not isinstance(p2_txt, str) or not p2_txt.strip():
+                        errors.append(f"{prefix}.pass2: missing non-empty finalized text in asr_mode")
+                    if not isinstance(top_txt, str) or not top_txt.strip():
+                        errors.append(f"{prefix}: item.text must be synced with pass2.text in asr_mode")
+                    elif isinstance(p2_txt, str) and top_txt.strip() != p2_txt.strip():
+                        warnings.append(f"{prefix}: item.text differs from pass2.text")
+                    ts = p2.get("text_source")
+                    if ts not in VALID_TEXT_SOURCE:
+                        errors.append(f"{prefix}.pass2: invalid text_source {ts!r}")
 
         human = item.get("human")
         if human is not None:
@@ -165,9 +185,15 @@ def main() -> int:
         default="pass1",
         help="Stage to validate against",
     )
+    parser.add_argument(
+        "--asr-mode",
+        action="store_true",
+        default=None,
+        help="Enforce ASR transcript fields (auto-detected from meta.asr_mode if omitted)",
+    )
     args = parser.parse_args()
 
-    errors, warnings = validate_file(args.path, args.stage)
+    errors, warnings = validate_file(args.path, args.stage, asr_mode=args.asr_mode)
     for w in warnings:
         print(f"[WARN] {w}")
     for e in errors:
