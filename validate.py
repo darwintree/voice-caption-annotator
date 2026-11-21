@@ -120,8 +120,6 @@ def validate_file(path: Path, stage: str) -> tuple[list[str], list[str]]:
                     errors.append(f"{prefix}.pass1: invalid confidence {p1.get('confidence')!r}")
                 if not isinstance(p1.get("flags"), list):
                     errors.append(f"{prefix}.pass1: flags must be a list")
-                if not isinstance(p1.get("reason"), str) or not p1["reason"].strip():
-                    errors.append(f"{prefix}.pass1: missing non-empty reason")
 
         if stage == "pass2":
             p2 = item.get("pass2")

@@ -5,7 +5,8 @@ An agent-first, 3-stage voice performance caption annotation pipeline designed f
 ## Overview
 
 1. **Prepare (`prepare.py`)**: Converts generic story JSON files (+ optional character Markdown profiles) into **self-contained story work packets** (`work/<story_id>/`), each containing:
-   - `context.md` — all appearing character profiles, target audio timestamp table, and full chronological story script with cues in one file.
+   - `script.md` — deduplicated full chronological story script with cues, inline batch timestamps, and individual clip paths.
+   - `context.md` — story metadata and inlined appearing character profiles.
    - `audio_batch_XX.wav` — concatenated target clips (with `0.8s` silence gaps) for efficient batch listening.
    - `clips/*.wav` — individual 48 kHz mono PCM clips for on-demand listening and dashboard playback.
    - `annotations.json` — single stateful JSON tracking Pass 1 → Pass 2 → Human review.
@@ -61,7 +62,11 @@ Optionally place character Markdown files in `characters/<speaker_id>.md` (or `<
 python3 prepare.py --source ./sources --characters-dir ./characters --work-dir ./work
 
 # 2. Run Pass 1 (Annotator Agent) and Pass 2 (Reviewer Agent)
-python3 run.py --work-dir ./work --all --stage all --model <model> --effort medium
+# Supports per-stage model/effort and up to 4 concurrent stories (--workers 1..4)
+python3 run.py --work-dir ./work --all --stage all \
+  --pass1-model gemini-4-hydrogen-low --pass1-effort low \
+  --pass2-model gemini-4-hydrogen-medium --pass2-effort medium \
+  --workers 4 --skip-permissions
 
 # 3. Launch Human Review Dashboard
 python3 dashboard.py --work-dir ./work --port 8766

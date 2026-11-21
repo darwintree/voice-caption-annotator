@@ -98,6 +98,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
 let stories = [];
 let currentStoryId = null;
 let currentData = null;
+let currentScript = "";
 let currentContext = "";
 let activeFilter = "all";
 let selectedIdx = 0;
@@ -147,6 +148,7 @@ async function selectStory(storyId) {
   const res = await fetch(`/api/story/${encodeURIComponent(storyId)}`);
   const payload = await res.json();
   currentData = payload.annotations;
+  currentScript = payload.script_md || "";
   currentContext = payload.context_md || "";
   document.getElementById("story-title").textContent = `${currentData.story_id} — ${currentData.title || ""} (${currentData.stage})`;
   renderItems();
@@ -175,7 +177,9 @@ function renderItems() {
   const items = filteredItems();
   if (selectedIdx >= items.length) selectedIdx = Math.max(0, items.length - 1);
 
-  let html = `<details class="ctx-box"><summary>Story Context &amp; Full Script (context.md)</summary><pre>${esc(currentContext)}</pre></details>`;
+  let html = "";
+  if (currentScript) html += `<details class="ctx-box"><summary>Story Script &amp; Audio Manifest (script.md)</summary><pre>${esc(currentScript)}</pre></details>`;
+  if (currentContext) html += `<details class="ctx-box"><summary>Character Context (context.md)</summary><pre>${esc(currentContext)}</pre></details>`;
   if (items.length === 0) {
     html += `<p style="color:var(--muted)">No items match filter "${esc(activeFilter)}".</p>`;
     box.innerHTML = html;
@@ -209,7 +213,6 @@ function renderItems() {
           <h4><span>Pass 1 (Annotator)</span><span>conf: ${esc(p1.confidence || "-")} ${(p1.flags && p1.flags.length) ? "| " + esc(p1.flags.join(",")) : ""}</span></h4>
           <div class="cap-ja">${esc(p1.caption || "(not annotated)")}</div>
           <div class="cap-zh">${esc(p1.caption_zh || "")}</div>
-          <div class="cap-note">${esc(p1.reason || "")}</div>
         </div>
         <div class="pass-box">
           <h4><span>Pass 2 (Reviewer)</span><span class="badge ${p2Badge}">${esc(p2.status || "pending")} ${p2.listened_audio ? "· listened" : ""}</span></h4>
@@ -366,9 +369,11 @@ def make_handler(work_dir: Path, export_path: Path):
                     self._send_json({"error": "not found"}, 404)
                     return
                 ann = json.loads((sdir / "annotations.json").read_text(encoding="utf-8"))
+                script_file = sdir / "script.md"
                 ctx_file = sdir / "context.md"
-                ctx = ctx_file.read_text(encoding="utf-8") if ctx_file.exists() else ""
-                self._send_json({"annotations": ann, "context_md": ctx})
+                script_txt = script_file.read_text(encoding="utf-8") if script_file.exists() else ""
+                ctx_txt = ctx_file.read_text(encoding="utf-8") if ctx_file.exists() else ""
+                self._send_json({"annotations": ann, "script_md": script_txt, "context_md": ctx_txt})
                 return
 
             if path.startswith("/audio/"):

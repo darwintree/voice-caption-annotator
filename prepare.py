@@ -2,7 +2,8 @@
 """Prepare self-contained story work packets from generic source JSON files.
 
 Each source JSON -> work/<story_id>/:
-  - context.md          (character profiles + target audio manifest + full script)
+  - script.md           (deduplicated full story script with inline audio timestamps & clip paths)
+  - context.md          (story metadata & inlined appearing character profiles)
   - audio_batch_XX.wav  (concatenated target clips with silence gaps)
   - clips/001_<id>.wav  (individual 48kHz mono PCM wavs for on-demand listening & dashboard)
   - annotations.json    (initialized skeleton ready for Pass 1 / Pass 2 / Human review)
@@ -216,19 +217,17 @@ def prepare_story(
             entry["batch_start"] = round(st, 2)
             entry["batch_end"] = round(ed, 2)
 
-    # 3. Build self-contained context.md
-    target_by_line = {e["line_index"]: e for e in target_entries}
-    md: list[str] = [
+    # 3. Build context.md (story meta + inlined appearing character profiles)
+    ctx_md: list[str] = [
         f"# Story Context: {story_id}",
         "",
         f"- **Title**: {title}",
         f"- **Target Clips**: {len(target_entries)}",
-        f"- **Concatenated Audio Batches**: {', '.join(f'`{b}`' for b in batch_files)} (silence gap: `{silence_sec}s`)",
+        f"- **Script & Audio Manifest**: `script.md`",
         f"- **Annotations File**: `annotations.json`",
         "",
     ]
 
-    # Inline appearing character profiles
     profiles: list[tuple[str, str]] = []
     seen_profiles: set[str] = set()
     for sp_id, sp in appearing_speakers:
@@ -238,31 +237,30 @@ def prepare_story(
             profiles.append((f"{sp} ({sp_id})" if sp_id and sp != sp_id else (sp or prof[0]), prof[1]))
 
     if profiles:
-        md.append("## Appearing Character Profiles")
-        md.append("")
+        ctx_md.append("## Appearing Character Profiles")
+        ctx_md.append("")
         for label, body in profiles:
-            md.append(f"### {label}")
-            md.append("")
-            md.append(body)
-            md.append("")
+            ctx_md.append(f"### {label}")
+            ctx_md.append("")
+            ctx_md.append(body)
+            ctx_md.append("")
 
-    # Target Audio Manifest Table
-    md.append("## Target Audio Manifest")
-    md.append("")
-    md.append("| # | ID | Speaker | Batch | Timestamp | Dur(s) | Individual Clip | Text |")
-    md.append("| :--- | :--- | :--- | :--- | :--- | ---: | :--- | :--- |")
-    for e in target_entries:
-        ts_str = f"{fmt_ts(e['batch_start'])}–{fmt_ts(e['batch_end'])}"
-        text_esc = e["text"].replace("\n", " ").replace("|", "\\|")
-        md.append(
-            f"| #{e['seq']:02d} | `{e['id']}` | {e['speaker']} | `{e['batch_file']}` | "
-            f"`{ts_str}` | {e['duration']:.2f} | `{e['clip_rel']}` | {text_esc} |"
-        )
-    md.append("")
+    (story_dir / "context.md").write_text("\n".join(ctx_md), encoding="utf-8")
 
-    # Full Story Script
-    md.append("## Full Story Script")
-    md.append("")
+    # 4. Build standalone script.md (full chronological script with inline audio metadata, zero duplication)
+    target_by_line = {e["line_index"]: e for e in target_entries}
+    script_md: list[str] = [
+        f"# Story Script & Audio Manifest: {story_id}",
+        "",
+        f"- **Title**: {title}",
+        f"- **Target Clips**: {len(target_entries)}",
+        f"- **Concatenated Audio Batches**: {', '.join(f'`{b}`' for b in batch_files)} (silence gap: `{silence_sec}s`)",
+        f"- **Character Context**: `context.md`",
+        f"- **Annotations File**: `annotations.json`",
+        "",
+        "## Script",
+        "",
+    ]
     for pos, line in enumerate(lines):
         l_idx = int(line.get("line_index", pos))
         sp = str(line.get("speaker") or "ナレーション").strip()
@@ -274,17 +272,17 @@ def prepare_story(
         tgt = target_by_line.get(l_idx)
         if tgt:
             ts_str = f"{fmt_ts(tgt['batch_start'])}–{fmt_ts(tgt['batch_end'])}"
-            md.append(
-                f"- **[TARGET #{tgt['seq']:02d} | `{tgt['id']}` | `{tgt['batch_file']}` {ts_str}]** "
+            script_md.append(
+                f"- **[#{tgt['seq']:02d} | `{tgt['id']}` | `{tgt['batch_file']}` {ts_str} ({tgt['duration']:.2f}s) | `{tgt['clip_rel']}`]** "
                 f"**{sp}**{cue_part}: {txt}"
             )
         else:
-            md.append(f"- {sp}{cue_part}: {txt}")
-    md.append("")
+            script_md.append(f"- {sp}{cue_part}: {txt}")
+    script_md.append("")
 
-    (story_dir / "context.md").write_text("\n".join(md), encoding="utf-8")
+    (story_dir / "script.md").write_text("\n".join(script_md), encoding="utf-8")
 
-    # 4. Write initialized annotations.json
+    # 5. Write initialized annotations.json
     ann_data = {
         "story_id": story_id,
         "title": title,

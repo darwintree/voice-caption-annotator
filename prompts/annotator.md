@@ -6,9 +6,9 @@
 给定一个剧情工作目录（如 `work/<story_id>/`），读取其中的自包含上下文与拼接音频，为 `annotations.json` 中每一条待标注语音填写 `pass1` 字段，并通过校验脚本验证。
 
 ## 工作步骤
-1. **读取上下文**：用 `read_file` 完整阅读 `context.md`（已内联出场角色档案、完整剧情剧本、表情/动作线索以及目标音频时间表）和 `annotations.json`。
-2. **听取拼接音频**：用 `read_file` 依次听取 `context.md` 中列出的 `audio_batch_*.wav`，严格对照时间表定位每一条 `#01`、`#02`……
-3. **按需单听确认**：只要遇到以下任一情况，**不要猜测**，直接用 `read_file` 单听 `context.md` 中给出的单条原音频 `clips/00X_*.wav`：
+1. **读取上下文与剧本**：并行用 `read_file` 阅读 `script.md`（完整剧情剧本、表情/动作线索及内联的目标音频时间戳与单条路径）、`context.md`（出场角色档案）和 `annotations.json`。
+2. **听取拼接音频**：用 `read_file` 依次听取 `script.md` 中列出的 `audio_batch_*.wav`，严格对照行内时间戳定位每一条 `#01`、`#02`……
+3. **按需单听确认**：只要遇到以下任一情况，**不要猜测**，直接用 `read_file` 单听 `script.md` 中给出的单条原音频 `clips/00X_*.wav`：
    - 拼接音频中切分边界不清晰、疑似串行；
    - 声音很轻、有气声/耳语/叹气/轻笑等细微副语言；
    - 实际听感与台词字面情绪或表情线索存在明显反差；
@@ -53,10 +53,8 @@
   "caption": "少し驚きつつも嬉しそうに、やや弾んだ口調で明るく話している。",
   "caption_zh": "略带惊讶又开心，用略显轻快的语气明亮地说话。",
   "confidence": "high",
-  "flags": [],
-  "reason": "句首有轻微吸气停顿，后半句语调明显上扬，语速略快。"
+  "flags": []
 }
 ```
 - `confidence`：`"high"` | `"medium"` | `"low"`
 - `flags`：字符串数组，无异常则 `[]`；有情况可标记如 `["cue_mismatch"]`、`["whisper"]`、`["laugh_or_sigh"]`、`["emotion_shift"]`、`["boundary_unclear"]`、`["audio_issue"]`
-- `reason`：1 句中文，简明记录听觉依据（供 Pass 2 复核和人工审核参考，不进入训练集）。
