@@ -203,7 +203,7 @@ def main() -> int:
     parser.add_argument("--pass1-effort", default=None, help="Override effort for Pass 1")
     parser.add_argument("--pass2-effort", default=None, help="Override effort for Pass 2")
     parser.add_argument("--mode", default=None, help="Optional agy --mode value")
-    parser.add_argument("--timeout", type=int, default=600, help="Per-story stage timeout in seconds (0 = unlimited)")
+    parser.add_argument("--timeout", type=int, default=1200, help="Per-story stage timeout in seconds (0 = unlimited)")
     parser.add_argument(
         "--workers",
         type=int,
