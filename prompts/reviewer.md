@@ -8,18 +8,35 @@
 ## 工作步骤
 1. **通读全局**：并行用 `read_file` 阅读 `script.md`、`context.md` 与 `annotations.json`（先看全量剧本上下文 + Pass 1 全部标注，**不要先听拼接音频**，以免重蹈对齐漂移）。
 2. **按规则筛查需单听的条目**：
-   - **强制单听**：凡是 `pass1.confidence != "high"` 或 `pass1.flags` 非空的条目，**必须**用 `read_file` 听对应的单条音频 `clips/00X_*.wav`。
+   - **强制单听**：仅当 `pass1.confidence != "high"` 或 `pass1.flags` 含**风险标签**（`"cue_mismatch"`、`"boundary_unclear"`、`"audio_issue"`）时，**必须**用 `read_file` 听对应的单条音频 `clips/00X_*.wav`。
+     - **重要例外**：纯表现/风格描述标签（如 `"laugh_or_sigh"`、`"whisper"`、`"emotion_shift"`、`"roleplay_contrast"`、`"persona:*"` 等）在表演描述与剧本语义自洽时，**不触发**强制单听；
    - **可疑单听**：通读时发现以下任一征兆，**必须**用 `read_file` 单听对应原音频（必要时可对比前后相邻两句）：
      1. **疑似串行/漂移**：`pass1.caption` 的情绪/语速与台词内容或上下文明显违和；
      2. **疑似照抄文本或立绘脑补**：标得很夸张，但上下文其实较平淡（或相反）；
      3. **套话/缺乏区分度**：连续多句的 `caption` 几乎雷同，看不出句子间语气差异；
      4. **格式违规**：混入了声线/年龄/性别词、emoji、角色名/剧情词、或纯画面动作。
-   - **抽查保底**：即使整段看起来都很顺，也请随机抽听至少 1～2 条 `confidence == "high"` 的单条音频，确认 Pass 1 没有系统性偏差。
-3. **写入复核结果**：直接更新 `annotations.json`：
-   - **绝不修改 `pass1` 字段**（保留完整审计轨迹）；
-   - 为每个 item 填写 `pass2` 对象；
-   - 将顶层 `stage` 更新为 `"reviewed"`。
-4. **运行校验**：执行 `python <validate.py路径> <annotations.json路径> --stage pass2`，确保零错误。
+   - **抽查保底**：即使整段看起来都很顺，也请随机抽听至少 **1～2 条** `confidence == "high"` 的单条音频，确认 Pass 1 没有系统性偏差。
+3. **局部回写复核结果并校验**：**严禁用 `write_file` 全量覆写 `annotations.json`**。直接通过 `run_command` 调用局部回写工具，一次性写入 `{item_id: {...}}` 并校验：
+   ```bash
+   python3 <patch_annotations.py路径> <annotations.json路径> --stage pass2 --validate <<'EOF'
+   {
+     "<item_id_1>": {
+       "status": "approved",
+       "listened_audio": false,
+       "note": "ok"
+     },
+     "<item_id_2>": {
+       "status": "revised",
+       "caption": "……",
+       "caption_zh": "……",
+       "listened_audio": true,
+       "note": "单听修正语气并去掉画面词"
+     }
+   }
+   EOF
+   ```
+   - `status == "approved"` 时**可省略** `caption` 与 `caption_zh`（工具自动填 `null`），`note` 直接写 `"ok"` 即可；仅在 `revised` / `needs_human` / `rejected` 时写简短中文理由（10～25 字）；
+   - 工具会自动保护 `pass1` 字段并将顶层 `stage` 更新为 `"reviewed"`。
 
 ---
 

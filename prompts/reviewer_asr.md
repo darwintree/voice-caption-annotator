@@ -10,20 +10,39 @@
 
 ## 工作步骤
 1. **通读全局**：并行用 `read_file` 阅读 `script.md`、`context.md` 和 `annotations.json`。
-2. **双源原文比对与强制单听规则**：
-   - **两者语义一致**（仅标点、汉字/假名常规写法差异，如 `頑張って` vs `がんばって`、`プロデューサー` 写法一致）：可结合 `context.md` 选更自然规范的日语写法，不必逐条单听；
+2. **双源原文比对与精准单听规则**：
+   - **两者语义一致**（仅标点、汉字/假名常规写法差异，或 `pass1.confidence == "high"` 时 Whisper 仅句末出现明显重复幻觉尾音）：可结合 `context.md` 选更自然规范的日语写法，不必单听；
    - **出现以下任一情况，必须用 `read_file` 单听对应单条原音频 `clips/00X_*.wav`**：
      1. `pass1.transcript` 与 `whisper_text` 在实词、助词、人名/称呼、句尾语气上存在**实质差异**；
-     2. Whisper 出现明显重复幻觉或截断，而 Pass 1 置信度不是 `high`；
-     3. `pass1.confidence != "high"` 或 `pass1.flags` 非空（含 `"transcript_uncertain"` 等）；
-     4. `pass1.caption` 与台词内容违和、千篇一律或有格式违规；
-   - **抽查保底**：即使整批看起来完全一致，也请随机抽听至少 **1～2 条** 单条音频确认无系统性偏移。
-3. **写入终审结果**：直接更新 `annotations.json`：
-   - **绝不修改 `pass1` 与 `whisper_text` 字段**（保留完整三方审计轨迹）；
-   - 为每个 item 填写 `pass2` 对象（含最终定稿 `pass2.text`）；
-   - **同步把最终定稿原文写入 `item["text"]`**（若 `status == "rejected"` 则可留空或保持原样）；
-   - 将顶层 `stage` 更新为 `"reviewed"`。
-4. **运行校验**：执行 `python3 <validate.py路径> <annotations.json路径> --stage pass2 --asr-mode`，确保零错误。
+     2. `pass1.confidence != "high"`，或 `pass1.flags` 含**风险标签**（`"transcript_uncertain"`、`"boundary_unclear"`、`"audio_issue"`、`"cue_mismatch"`）；
+        - **重要例外**：纯表演/风格描述标签（如 `"laugh_or_sigh"`、`"whisper"`、`"emotion_shift"`、`"roleplay_contrast"`、`"persona:*"` 等）在原文与描述语义自洽时，**不触发**强制单听；
+     3. `pass1.caption` 与台词/上下文违和、千篇一律或存在格式/规则违规；
+   - **抽查保底**：即使整批看起来完全一致，也请随机单听 **1～2 条** `confidence == "high"` 条目确认无系统性偏移。
+3. **局部回写终审结果并校验**：**严禁用 `write_file` 全量覆写 `annotations.json`**。直接通过 `run_command` 调用局部回写工具，一次性写入 `{item_id: {...}}` 并校验：
+   ```bash
+   python3 <patch_annotations.py路径> <annotations.json路径> --stage pass2 --asr-mode --validate <<'EOF'
+   {
+     "<item_id_1>": {
+       "status": "approved",
+       "text": "プロデューサーさん、今日はどんなお仕事ですか？",
+       "text_source": "consensus",
+       "listened_audio": false,
+       "note": "ok"
+     },
+     "<item_id_2>": {
+       "status": "revised",
+       "text": "……",
+       "text_source": "merged",
+       "caption": "……",
+       "caption_zh": "……",
+       "listened_audio": true,
+       "note": "单听补全开头漏词并修订语气"
+     }
+   }
+   EOF
+   ```
+   - `status == "approved"` 时**可省略** `caption` 与 `caption_zh`（工具自动填 `null`），`note` 直接写 `"ok"` 即可；仅在 `revised` / `merged` / `whisper` / `needs_human` / `rejected` 时写简短中文理由（10～25 字）；
+   - 工具会自动保护 `pass1` 与 `whisper_text`、同步写入顶层 `item.text` 并将 `stage` 更新为 `"reviewed"`。
 
 ---
 

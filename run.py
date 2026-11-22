@@ -18,6 +18,7 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parent
 PROMPTS_DIR = ROOT_DIR / "prompts"
 VALIDATE_PY = ROOT_DIR / "validate.py"
+PATCH_PY = ROOT_DIR / "patch_annotations.py"
 WHISPER_PY = ROOT_DIR / "whisper_transcribe.py"
 MAX_WORKERS = 16
 
@@ -59,6 +60,7 @@ def build_agent_prompt(stage: str, story_dir: Path, asr_mode: bool = False) -> s
         f"- 剧本与音频清单：`{script_path}`\n"
         f"- 角色上下文：`{ctx_path}`\n"
         f"- 标注文件：`{ann_path}`\n"
+        f"- 局部回写并校验命令：`python3 {PATCH_PY} {ann_path} --stage {stage}{asr_flag} --validate`\n"
         f"- 校验命令：`python3 {VALIDATE_PY} {ann_path} --stage {stage}{asr_flag}`\n\n"
         f"请严格按上述 SOP 执行，直接更新 `{ann_path}` 并在运行校验命令通过后结束，最后输出一段简明摘要。"
     )
@@ -114,17 +116,24 @@ def run_agy_stage(
         res = subprocess.run(cmd, cwd=str(story_dir.resolve()))
 
     elapsed = time.monotonic() - t0
+    val_cmd = [sys.executable, str(VALIDATE_PY), str(story_dir / "annotations.json"), "--stage", stage]
+    if asr_mode:
+        val_cmd.append("--asr-mode")
+    val = subprocess.run(val_cmd, capture_output=True, text=True)
+
     if res.returncode != 0:
+        if val.returncode == 0:
+            log(
+                f"[RECOVERED] stage={stage} story={story_dir.name} exit={res.returncode} "
+                f"elapsed={elapsed:.1f}s | {val.stdout.strip()}"
+            )
+            return True
         log(
             f"[FAIL] stage={stage} story={story_dir.name} exit={res.returncode} "
             f"elapsed={elapsed:.1f}s (log: {log_file if capture_log else 'stdout'})"
         )
         return False
 
-    val_cmd = [sys.executable, str(VALIDATE_PY), str(story_dir / "annotations.json"), "--stage", stage]
-    if asr_mode:
-        val_cmd.append("--asr-mode")
-    val = subprocess.run(val_cmd, capture_output=True, text=True)
     if val.returncode != 0:
         log(f"[INVALID] stage={stage} story={story_dir.name} elapsed={elapsed:.1f}s:\n{val.stdout.strip()}")
         return False

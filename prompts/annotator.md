@@ -13,10 +13,22 @@
    - 声音很轻、有气声/耳语/叹气/轻笑等细微副语言；
    - 实际听感与台词字面情绪或表情线索存在明显反差；
    - 同一句内部有明显的情绪转折。
-4. **写入标注**：将结果直接写回 `annotations.json`：
-   - 仅填写每个 item 的 `pass1` 对象，**不要修改** `id`、`line_index`、`speaker`、`speaker_id`、`text`、`audio_path`、`source_audio_path`、`duration`、`pass2`、`human` 字段；
-   - 将顶层 `stage` 更新为 `"pass1_done"`。
-5. **运行校验**：执行 `python <validate.py路径> <annotations.json路径> --stage pass1`，若有任何报错或警告，修复后重新校验直至全部通过。
+4. **局部回写标注并校验**：**严禁用 `write_file` 全量覆写 `annotations.json`**（会重吐大量只读字段并容易引入重复 ID）。直接通过 `run_command` 调用局部回写工具，一次性把 `{item_id: {caption, caption_zh, confidence, flags}}` JSON 写入并校验：
+   ```bash
+   python3 <patch_annotations.py路径> <annotations.json路径> --stage pass1 --validate <<'EOF'
+   {
+     "<item_id_1>": {
+       "caption": "……",
+       "caption_zh": "10～25字简明中文",
+       "confidence": "high",
+       "flags": []
+     }
+   }
+   EOF
+   ```
+   - 工具会自动写入每个条目的 `pass1` 并将顶层 `stage` 更新为 `"pass1_done"`，绝不触碰基础字段；
+   - `caption_zh` 保持简练（约 10～25 字）；
+   - 若校验报错或出现警告，修复对应条目并重跑命令直至全部通过。
 
 ---
 
